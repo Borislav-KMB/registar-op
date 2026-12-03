@@ -81,11 +81,19 @@ main{padding:20px 0 60px}
 .val .num{font-size:20px;white-space:nowrap}
 .val small{font-size:13px;color:var(--mute)}
 .open{font-size:14px;font-weight:600;white-space:nowrap}
+.hidebtn{font:inherit;font-size:14px;min-height:36px;border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:4px 12px;cursor:pointer;white-space:nowrap}
+.hidebtn:hover{color:var(--ink);border-color:var(--ink)}
+.item.is-hidden{opacity:.5}.item.is-hidden .dl{background:transparent}
+.actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.copybox{grid-column:1/-1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px}
+.copybox p{margin:0;font-size:14px;color:var(--mute)}
+.copybox textarea{width:100%;min-height:120px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.copybox .r{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .empty{padding:40px 16px;text-align:center;color:var(--mute);background:var(--card);border-radius:10px;border:1px dashed var(--line)}
 footer{font-size:13px;color:var(--mute);padding:0 0 40px}
 .legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--mute);margin:0 0 14px}
 @media(max-width:980px){.filters{grid-template-columns:repeat(3,minmax(0,1fr))}header .wrap{grid-template-columns:1fr}}
-@media(max-width:640px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.f.wide{grid-column:1/-1}
+@media(max-width:640px){.actions{flex-direction:row;align-items:center;justify-content:flex-end}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.f.wide{grid-column:1/-1}
 .item{grid-template-columns:1fr}.dl{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;align-items:baseline;gap:10px;flex-wrap:wrap}
 .val{border-left:0;border-top:1px solid var(--line);flex-direction:row;align-items:center;text-align:left}.reads{grid-template-columns:repeat(3,minmax(0,1fr))}.read{padding:12px 10px 14px}.read b{font-size:21px}}
 @media(prefers-reduced-motion:no-preference){.item{animation:in .25s ease both}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
@@ -121,9 +129,16 @@ footer{font-size:13px;color:var(--mute);padding:0 0 40px}
   <div class="row2">
    <label class="check"><input type="checkbox" id="eu"> Само с европейско финансиране</label>
    <label class="check"><input type="checkbox" id="onlyNew"> Само нови (последните 3 дни)</label>
+   <label class="check"><input type="checkbox" id="showHidden"> Покажи скритите (<span id="hidCount">0</span>)</label>
    <span class="spacer"></span>
    <button class="btn" id="reset" type="button">Изчисти филтрите</button>
+   <button class="btn" id="copyEx" type="button" hidden>Списък за изключване (<span id="hidCount2">0</span>)</button>
    <button class="btn solid" id="csv" type="button">Изтегли CSV</button>
+  </div>
+  <div class="copybox" id="copyBox" hidden>
+   <p>Скритото с бутона „Скрий“ важи само за този браузър. За да бъдат изключени поръчките постоянно — за всички, които гледат регистъра — този списък трябва да се добави в настройките на регистъра.</p>
+   <textarea id="copyText" readonly aria-label="Списък за изключване"></textarea>
+   <div class="r"><button class="btn solid" id="copyDo" type="button">Копирай</button><span id="copyMsg" class="lbl" role="status"></span><span class="spacer"></span><button class="btn" id="copyClose" type="button">Затвори</button></div>
   </div>
  </div>
 </section>
@@ -146,7 +161,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const eur=new Intl.NumberFormat('bg-BG',{maximumFractionDigits:0});
 const short=v=>v>=1e6?(v/1e6).toLocaleString('bg-BG',{maximumFractionDigits:1})+' млн. €':v>=1e3?eur.format(Math.round(v/1e3))+' хил. €':eur.format(v)+' €';
 const RAIONI={'Северозападен':['Видин','Враца','Ловеч','Монтана','Плевен'],'Северен централен':['Велико Търново','Габрово','Разград','Русе','Силистра'],'Североизточен':['Варна','Добрич','Търговище','Шумен'],'Югоизточен':['Бургас','Сливен','Стара Загора','Ямбол'],'Югозападен':['Благоевград','Кюстендил','Перник','София (област)','София (столица)'],'Южен централен':['Кърджали','Пазарджик','Пловдив','Смолян','Хасково']};
-let D=null, cats=[], catSel=new Set();
+let D=null, cats=[], catSel=new Set(), hidden=new Set();
+const HKEY='registar-op-hidden';
+function loadHidden(){try{hidden=new Set(JSON.parse(localStorage.getItem(HKEY+':'+D.client.id)||'[]'))}catch(e){hidden=new Set()}}
+function saveHidden(){try{localStorage.setItem(HKEY+':'+D.client.id,JSON.stringify([...hidden]))}catch(e){}}
+const exId=it=>it.lotNo?it.unp+'|'+it.lotNo:it.unp;
 const KEY='registar-op-filters';
 const ids=['q','raion','oblast','vmin','vmax','tier','type','days','sort','eu','onlyNew'];
 const get=id=>{const el=$(id);return el.type==='checkbox'?el.checked:el.value};
@@ -169,6 +188,7 @@ function filtered(){
  const nowMs=Date.now();
  return D.items.filter(it=>{
   if(new Date(it.deadline).getTime()<nowMs)return false;
+  if(hidden.has(it.id)&&!$('showHidden').checked)return false;
   if(r==='__nat'){if(it.raion!=='Цялата страна')return false}
   else if(r&&it.raion!==r)return false;
   if(o&&it.oblast!==o)return false;
@@ -188,18 +208,23 @@ function filtered(){
 function render(){
  let rows=filtered();const so=get('sort');
  rows.sort(so==='value'?(a,b)=>(b.value??0)-(a.value??0):so==='published'?(a,b)=>b.published.localeCompare(a.published):(a,b)=>a.deadline.localeCompare(b.deadline));
- const total=rows.reduce((s,x)=>s+(x.value||0),0);
- $('rCount').textContent=eur.format(rows.length);
- $('rSoon').textContent=eur.format(rows.filter(x=>daysLeft(x.deadline)<=7).length);
+ const present=D.items.filter(x=>hidden.has(x.id));
+ $('hidCount').textContent=present.length;$('hidCount2').textContent=present.length;$('copyEx').hidden=!present.length;
+ const vis=rows.filter(x=>!hidden.has(x.id));
+ const total=vis.reduce((s,x)=>s+(x.value||0),0);
+ $('rCount').textContent=eur.format(vis.length);
+ $('rSoon').textContent=eur.format(vis.filter(x=>daysLeft(x.deadline)<=7).length);
  $('rValue').textContent=short(total);
- $('listTitle').textContent=rows.length===D.items.length?`Всички ${rows.length} поръчки`:`${rows.length} от ${D.items.length} поръчки`;
+ const shown=D.items.length-present.length;
+ $('listTitle').textContent=(vis.length===shown?`Всички ${vis.length} поръчки`:`${vis.length} от ${shown} поръчки`)+(present.length?` · скрити: ${present.length}`:'');
  const cname=Object.fromEntries(cats.map(c=>[c.id,c.name]));
  $('list').innerHTML=rows.length?rows.map(it=>{
   const dl=daysLeft(it.deadline);
   const days=dl<=0?'днес':dl===1?'1 ден':dl+' дни';
   const place=it.oblast||it.raion||'—';
   const tags=it.cats.map(c=>`<span class="tag${c.how==='kw'?' kw':''}">${esc(cname[c.id]||c.id)}</span>`).join('')+(it.new?'<span class="tag new">Нова</span>':'')+(it.eu?`<span class="tag eu">ЕС${it.program?': '+esc(it.program):''}</span>`:'');
-  return `<article class="item${dl<=3?' urgent':''}">
+  const isH=hidden.has(it.id);
+  return `<article class="item${dl<=3&&!isH?' urgent':''}${isH?' is-hidden':''}">
    <div class="dl"><span class="lbl">остават</span><span class="days">${days}</span><span class="date">${esc(fmtDate(it.deadline))}</span></div>
    <div class="body">
     <a class="title" href="${esc(it.url||'#')}" target="_blank" rel="noopener">${esc(it.subject)}</a>
@@ -208,13 +233,14 @@ function render(){
     <div class="tags">${tags}</div>
    </div>
    <div class="val"><div><div class="num">${it.value!=null?eur.format(Math.round(it.value))+' €':'—'}</div><small>без ДДС</small></div>
-    <a class="open" href="${esc(it.url||'#')}" target="_blank" rel="noopener">Към ЦАИС ЕОП →</a></div>
+    <div class="actions"><a class="open" href="${esc(it.url||'#')}" target="_blank" rel="noopener">Към ЦАИС ЕОП →</a>
+    <button type="button" class="hidebtn" data-h="${esc(it.id)}">${isH?'Върни в списъка':'Скрий'}</button></div></div>
   </article>`}).join(''):'<div class="empty">Няма поръчки по избраните филтри.</div>';
  save();
 }
 
 function csv(){
- const rows=filtered();const h=['Срок за оферти','Предмет','Обособена позиция','Възложител','Област','Район','Стойност (€ без ДДС)','Вид','Процедура','CPV','Дейности','Съвпадение','Уникален номер','Линк'];
+ const rows=filtered().filter(x=>!hidden.has(x.id));const h=['Срок за оферти','Предмет','Обособена позиция','Възложител','Област','Район','Стойност (€ без ДДС)','Вид','Процедура','CPV','Дейности','Съвпадение','Уникален номер','Линк'];
  const cname=Object.fromEntries(cats.map(c=>[c.id,c.name]));
  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  const lines=[h.map(q).join(';')].concat(rows.map(it=>[fmtDate(it.deadline),it.subject,it.lot,it.buyer,it.oblast,it.raion,it.value!=null?String(it.value).replace('.',','):'',it.type,it.procedure,it.cpv,it.cats.map(c=>cname[c.id]).join(', '),it.tier==='direct'?'пряко':'частично',it.unp,it.url].map(q).join(';')));
@@ -226,7 +252,7 @@ async function load(id){
  const r=await fetch(`data/${encodeURIComponent(id)}.json?v=${Date.now()}`);if(!r.ok)throw new Error('HTTP '+r.status);
  D=await r.json();cats=D.categories;catSel=new Set();
  ids.forEach(i=>{if(i!=='sort')set(i,$(i).type==='checkbox'?false:'')});set('sort','deadline');
- fillRaion();fillOblast();restore();renderChips();
+ fillRaion();fillOblast();restore();loadHidden();$('copyBox').hidden=true;renderChips();
  $('h').textContent='Активни обществени поръчки — '+D.client.name;
  const up=new Date(D.updated);
  $('sub').innerHTML=`Обновено ${esc(up.toLocaleDateString('bg-BG'))} в ${esc(up.toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'}))} ч. · ${eur.format(D.items.length)} съвпадения от ${eur.format(D.activeTotal)} активни поръчки в ЦАИС ЕОП`+(D.client.website?` · дейности по <a href="${esc(D.client.website)}" target="_blank" rel="noopener">${esc(D.client.website.replace(/^https?:\/\//,'').replace(/\/$/,''))}</a>`:'');
@@ -239,6 +265,12 @@ $('raion').addEventListener('change',()=>{fillOblast();render()});
 ids.filter(i=>i!=='raion').forEach(i=>$(i).addEventListener(['q','vmin','vmax'].includes(i)?'input':'change',render));
 $('reset').addEventListener('click',()=>{ids.forEach(i=>{if(i!=='sort')set(i,$(i).type==='checkbox'?false:'')});catSel=new Set();fillOblast();renderChips();render()});
 $('csv').addEventListener('click',csv);
+$('list').addEventListener('click',e=>{const b=e.target.closest('.hidebtn');if(!b)return;const id=b.dataset.h;hidden.has(id)?hidden.delete(id):hidden.add(id);saveHidden();render();if(!$('copyBox').hidden)fillCopy()});
+$('showHidden').addEventListener('change',render);
+function fillCopy(){const its=D.items.filter(x=>hidden.has(x.id));$('copyText').value=its.map(it=>exId(it)+'  — '+it.subject.slice(0,90)+(it.lot?' | ОП '+(it.lotNo||'')+': '+it.lot.slice(0,60):'')).join('\n');$('copyMsg').textContent=''}
+$('copyEx').addEventListener('click',()=>{fillCopy();$('copyBox').hidden=false;$('copyText').focus();$('copyText').select()});
+$('copyClose').addEventListener('click',()=>{$('copyBox').hidden=true});
+$('copyDo').addEventListener('click',async()=>{const t=$('copyText');try{await navigator.clipboard.writeText(t.value);$('copyMsg').textContent='Копирано.'}catch(e){t.focus();t.select();try{document.execCommand('copy');$('copyMsg').textContent='Копирано.'}catch(e2){$('copyMsg').textContent='Маркирано е — натиснете Ctrl+C.'}}});
 $('client').addEventListener('change',()=>load(get('client')).catch(fail));
 function fail(e){$('list').innerHTML=`<div class="empty">Данните не могат да се заредят (${esc(e.message)}).</div>`;$('sub').textContent='Грешка при зареждане'}
 

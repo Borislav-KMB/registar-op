@@ -251,8 +251,14 @@ def main():
     for path in sorted(CLIENTS_DIR.glob("*.json")):
         cfg = json.loads(path.read_text(encoding="utf-8"))
         classify = Classifier(cfg)
+        excluded = {str(e).split()[0].strip() for e in cfg.get("excluded", []) if str(e).strip()}
         items = []
+        skipped = 0
         for r in act:
+            unp = r.get("uniqueProcurementNumber")
+            if unp in excluded or f"{unp}|{r.get('lotIdentifier') or ''}" in excluded:
+                skipped += 1
+                continue
             tier, hits = classify(r)
             if tier:
                 items.append(row_out(r, tier, hits, today))
@@ -267,7 +273,7 @@ def main():
         (OUT_DIR / f"{cfg['id']}.json").write_text(
             json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         index["clients"].append({"id": cfg["id"], "name": cfg["name"], "count": len(items)})
-        log(f"{cfg['name']}: {len(items)} поръчки")
+        log(f"{cfg['name']}: {len(items)} поръчки, изключени ръчно: {skipped}")
     (OUT_DIR / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
