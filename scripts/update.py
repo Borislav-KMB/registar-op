@@ -128,6 +128,21 @@ def parse_dt(s: str | None) -> datetime | None:
 def active(rows: list[dict], now: datetime) -> list[dict]:
     """Последното обявление за всяка поръчка/обособена позиция, с неизтекъл
     срок и непрекратено."""
+    # Обособените позиции понякога нямат вид поръчка, процедура и др. —
+    # наследяват ги от общия запис на поръчката.
+    parents: dict[str, dict] = {}
+    for r in rows:
+        if r.get("isLot") != "Да":
+            p = parents.get(r.get("uniqueProcurementNumber"))
+            if p is None or (r.get("publicationDate") or "") >= (p.get("publicationDate") or ""):
+                parents[r.get("uniqueProcurementNumber")] = r
+    inherit = ("typeOfContract", "procedureType", "buyerName", "executionPlaceNuts",
+               "isEuFunded", "europeanProgram", "subject", "isCancelled")
+    for r in rows:
+        if r.get("isLot") == "Да" and (p := parents.get(r.get("uniqueProcurementNumber"))):
+            for f in inherit:
+                if not r.get(f):
+                    r[f] = p.get(f)
     latest: dict[str, dict] = {}
     for r in rows:
         key = f"{r.get('uniqueProcurementNumber')}|{r.get('lotIdentifier') or ''}"
