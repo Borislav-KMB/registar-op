@@ -227,7 +227,7 @@ async function load(id){
  $('h').textContent='Активни обществени поръчки — '+D.client.name;
  const up=new Date(D.updated);
  $('sub').innerHTML=`Обновено ${esc(up.toLocaleDateString('bg-BG'))} в ${esc(up.toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'}))} ч. · ${eur.format(D.items.length)} съвпадения от ${eur.format(D.activeTotal)} активни поръчки в ЦАИС ЕОП`+(D.client.website?` · дейности по <a href="${esc(D.client.website)}" target="_blank" rel="noopener">${esc(D.client.website.replace(/^https?:\/\//,'').replace(/\/$/,''))}</a>`:'');
- $('foot').innerHTML=`Източник: <a href="https://app.eop.bg/today/reporting/open-data" target="_blank" rel="noopener">Отворени данни на ЦАИС ЕОП</a>. Регистърът се обновява автоматично всеки ден сутрин. Активна е поръчка с неизтекъл срок за оферти, която не е прекратена към датата на публикуване на данните — преди кандидатстване проверете актуалния ѝ статус в ЦАИС ЕОП. Стойностите са прогнозни, в евро без ДДС.`;
+ $('foot').innerHTML=`Източник: <a href="https://app.eop.bg/today/reporting/open-data" target="_blank" rel="noopener">Отворени данни на ЦАИС ЕОП</a>. Регистърът се обновява автоматично всеки ден около 8:40 ч. ЦАИС ЕОП публикува поръчките за деня на следващата сутрин. Активна е поръчка с неизтекъл срок за оферти, която не е прекратена към датата на публикуване на данните — преди кандидатстване проверете актуалния ѝ статус в ЦАИС ЕОП. Стойностите са прогнозни, в евро без ДДС.`;
  render();
 }
 
