@@ -140,6 +140,8 @@ def active(rows: list[dict], now: datetime) -> list[dict]:
                "isEuFunded", "europeanProgram", "subject", "isCancelled")
     for r in rows:
         if r.get("isLot") == "Да" and (p := parents.get(r.get("uniqueProcurementNumber"))):
+            # ЦАИС ЕОП показва пълното досие само на страницата на цялата поръчка.
+            r["_parentTenderId"] = p.get("tenderId")
             for f in inherit:
                 if not r.get(f):
                     r[f] = p.get(f)
@@ -211,7 +213,7 @@ def row_out(r: dict, tier: str, hits: list[dict], today: date) -> dict:
     return {
         "id": f"{r.get('uniqueProcurementNumber')}|{r.get('lotIdentifier') or ''}",
         "unp": r.get("uniqueProcurementNumber"),
-        "url": LINK.format(r.get("tenderId")) if r.get("tenderId") else None,
+        "url": LINK.format(tid) if (tid := r.get("_parentTenderId") or r.get("tenderId")) else None,
         "subject": clean(r.get("subject")),
         "lot": clean(r.get("lotTenderName")) or None,
         "lotNo": r.get("lotIdentifier"),
