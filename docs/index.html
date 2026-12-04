@@ -165,6 +165,7 @@ let D=null, cats=[], catSel=new Set(), hidden=new Set();
 const HKEY='registar-op-hidden';
 function loadHidden(){try{hidden=new Set(JSON.parse(localStorage.getItem(HKEY+':'+D.client.id)||'[]'))}catch(e){hidden=new Set()}}
 function saveHidden(){try{localStorage.setItem(HKEY+':'+D.client.id,JSON.stringify([...hidden]))}catch(e){}}
+const live=()=>{const n=Date.now();return D.items.filter(x=>new Date(x.deadline).getTime()>=n)};
 const exId=it=>it.lotNo?it.unp+'|'+it.lotNo:it.unp;
 const KEY='registar-op-filters';
 const ids=['q','raion','oblast','vmin','vmax','tier','type','days','sort','eu','onlyNew'];
@@ -180,7 +181,7 @@ function fmtDate(dl){const d=new Date(dl);return d.toLocaleDateString('bg-BG',{d
 function fillRaion(){const s=$('raion');s.innerHTML='<option value="">Цялата страна</option>'+Object.keys(RAIONI).map(r=>`<option>${esc(r)}</option>`).join('')+'<option value="__nat">Национален обхват (BG)</option>'}
 function fillOblast(){const r=get('raion');const list=r&&RAIONI[r]?RAIONI[r]:Object.values(RAIONI).flat().sort((a,b)=>a.localeCompare(b,'bg'));const cur=get('oblast');$('oblast').innerHTML='<option value="">Всички</option>'+list.map(o=>`<option>${esc(o)}</option>`).join('');if(list.includes(cur))set('oblast',cur);$('oblast').disabled=r==='__nat'}
 
-function renderChips(){const counts={};for(const it of D.items)for(const c of it.cats)counts[c.id]=(counts[c.id]||0)+1;
+function renderChips(){const counts={};for(const it of live())for(const c of it.cats)counts[c.id]=(counts[c.id]||0)+1;
  $('cats').innerHTML=cats.map(c=>`<button type="button" class="chip" data-c="${esc(c.id)}" aria-pressed="${catSel.has(c.id)}">${esc(c.name)}<small>${counts[c.id]||0}</small></button>`).join('')}
 
 function filtered(){
@@ -208,14 +209,14 @@ function filtered(){
 function render(){
  let rows=filtered();const so=get('sort');
  rows.sort(so==='value'?(a,b)=>(b.value??0)-(a.value??0):so==='published'?(a,b)=>b.published.localeCompare(a.published):(a,b)=>a.deadline.localeCompare(b.deadline));
- const present=D.items.filter(x=>hidden.has(x.id));
+ const L=live();const present=L.filter(x=>hidden.has(x.id));
  $('hidCount').textContent=present.length;$('hidCount2').textContent=present.length;$('copyEx').hidden=!present.length;
  const vis=rows.filter(x=>!hidden.has(x.id));
  const total=vis.reduce((s,x)=>s+(x.value||0),0);
  $('rCount').textContent=eur.format(vis.length);
  $('rSoon').textContent=eur.format(vis.filter(x=>daysLeft(x.deadline)<=7).length);
  $('rValue').textContent=short(total);
- const shown=D.items.length-present.length;
+ const shown=L.length-present.length;
  $('listTitle').textContent=(vis.length===shown?`Всички ${vis.length} поръчки`:`${vis.length} от ${shown} поръчки`)+(present.length?` · скрити: ${present.length}`:'');
  const cname=Object.fromEntries(cats.map(c=>[c.id,c.name]));
  $('list').innerHTML=rows.length?rows.map(it=>{
@@ -255,7 +256,7 @@ async function load(id){
  fillRaion();fillOblast();restore();loadHidden();$('copyBox').hidden=true;renderChips();
  $('h').textContent='Активни обществени поръчки — '+D.client.name;
  const up=new Date(D.updated);
- $('sub').innerHTML=`Обновено ${esc(up.toLocaleDateString('bg-BG'))} в ${esc(up.toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'}))} ч. · ${eur.format(D.items.length)} съвпадения от ${eur.format(D.activeTotal)} активни поръчки в ЦАИС ЕОП`+(D.client.website?` · дейности по <a href="${esc(D.client.website)}" target="_blank" rel="noopener">${esc(D.client.website.replace(/^https?:\/\//,'').replace(/\/$/,''))}</a>`:'');
+ $('sub').innerHTML=`Обновено ${esc(up.toLocaleDateString('bg-BG'))} в ${esc(up.toLocaleTimeString('bg-BG',{hour:'2-digit',minute:'2-digit'}))} ч. · ${eur.format(live().length)} съвпадения от ${eur.format(D.activeTotal)} активни поръчки в ЦАИС ЕОП`+(D.client.website?` · дейности по <a href="${esc(D.client.website)}" target="_blank" rel="noopener">${esc(D.client.website.replace(/^https?:\/\//,'').replace(/\/$/,''))}</a>`:'');
  $('foot').innerHTML=`Източник: <a href="https://app.eop.bg/today/reporting/open-data" target="_blank" rel="noopener">Отворени данни на ЦАИС ЕОП</a>. Регистърът се обновява автоматично всеки ден около 8:40 ч. ЦАИС ЕОП публикува поръчките за деня на следващата сутрин. Активна е поръчка с неизтекъл срок за оферти, която не е прекратена към датата на публикуване на данните — преди кандидатстване проверете актуалния ѝ статус в ЦАИС ЕОП. Стойностите са прогнозни, в евро без ДДС.`;
  render();
 }
@@ -267,7 +268,7 @@ $('reset').addEventListener('click',()=>{ids.forEach(i=>{if(i!=='sort')set(i,$(i
 $('csv').addEventListener('click',csv);
 $('list').addEventListener('click',e=>{const b=e.target.closest('.hidebtn');if(!b)return;const id=b.dataset.h;hidden.has(id)?hidden.delete(id):hidden.add(id);saveHidden();render();if(!$('copyBox').hidden)fillCopy()});
 $('showHidden').addEventListener('change',render);
-function fillCopy(){const its=D.items.filter(x=>hidden.has(x.id));$('copyText').value=its.map(it=>exId(it)+'  — '+it.subject.slice(0,90)+(it.lot?' | ОП '+(it.lotNo||'')+': '+it.lot.slice(0,60):'')).join('\n');$('copyMsg').textContent=''}
+function fillCopy(){const its=live().filter(x=>hidden.has(x.id));$('copyText').value=its.map(it=>exId(it)+'  — '+it.subject.slice(0,90)+(it.lot?' | ОП '+(it.lotNo||'')+': '+it.lot.slice(0,60):'')).join('\n');$('copyMsg').textContent=''}
 $('copyEx').addEventListener('click',()=>{fillCopy();$('copyBox').hidden=false;$('copyText').focus();$('copyText').select()});
 $('copyClose').addEventListener('click',()=>{$('copyBox').hidden=true});
 $('copyDo').addEventListener('click',async()=>{const t=$('copyText');try{await navigator.clipboard.writeText(t.value);$('copyMsg').textContent='Копирано.'}catch(e){t.focus();t.select();try{document.execCommand('copy');$('copyMsg').textContent='Копирано.'}catch(e2){$('copyMsg').textContent='Маркирано е — натиснете Ctrl+C.'}}});
